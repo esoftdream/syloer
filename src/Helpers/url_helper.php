@@ -1,54 +1,69 @@
 <?php
 
 /**
- * Mengambil nama domain dari URL yang diberikan atau domain permintaan saat ini.
+ * Mengambil nama domain dari URL atau domain request saat ini.
  *
- * @param string|null $url              URL untuk mengekstrak nama domain. Jika tidak diberikan, domain permintaan saat ini akan digunakan.
- * @param bool        $only_main_domain Jika diatur sebagai true, hanya nama domain utama yang akan dikembalikan, tanpa subdomain.
+ * @param string|null $url              URL yang akan diproses.
+ * @param bool        $only_main_domain Mengambil root domain tanpa subdomain.
  *
- * @return string|null Nama domain yang diekstrak dari URL, atau null jika URL tidak valid.
+ * @return string|null
  */
-function getDomainName($url = null, bool $only_main_domain = false)
-{
-    // Jika URL tidak diberikan, gunakan domain saat ini
-    if (! $url) {
-        $host = gethostname();
+if (! function_exists('getDomainName')) {
+    function getDomainName(
+        ?string $url = null,
+        bool $only_main_domain = false
+    ): ?string {
+        // Ambil domain dari request saat ini.
+        if ($url === null || trim($url) === '') {
+            $url = $_SERVER['HTTP_HOST']
+                ?? $_SERVER['SERVER_NAME']
+                ?? gethostname()
+                ?: null;
 
-        if (! empty($_SERVER['HTTP_HOST'])) {
-            $host = $_SERVER['HTTP_HOST'];
+            if ($url === null) {
+                return null;
+            }
         }
 
-        $urlParsed = parse_url($host);
+        $url = trim($url);
 
-        if (isset($urlParsed['path'])) {
-            return $urlParsed['path'];
-        } else {
-            return $urlParsed['host'];
-        }
-    }
-
-    // Parse URL untuk menangani berbagai format
-    $urlParsed = parse_url($url);
-
-    // Jika komponen host tidak diatur, URL tidak valid
-    if (! isset($urlParsed['host'])) {
-        log_message('warning', 'URL tidak valid');
-
-        return null;
-    }
-
-    if ($only_main_domain) {
-        $domain = $urlParsed['host'] ?? '';
-
-        // Mencocokkan domain yang mengandung 2 kata contoh co.id, co.uk, dll
-        if (preg_match('/(?P<domain>[a-z0-9][a-z0-9\-]{1,63}\.[a-z\.]{2,6})$/i', $domain, $regs)) {
-            return $regs['domain'];
+        // Mendukung URL tanpa protokol.
+        if (! preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $url)) {
+            $url = 'https://' . $url;
         }
 
-        log_message('info', 'Domain utama tidak ditemukan');
+        $host = parse_url($url, PHP_URL_HOST);
 
-        return null;
+        if (! is_string($host) || $host === '') {
+            return null;
+        }
+
+        $host = strtolower(rtrim($host, '.'));
+
+        // Validasi hostname atau IP.
+        if (
+            filter_var($host, FILTER_VALIDATE_IP) === false
+            && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
+        ) {
+            return null;
+        }
+
+        if (! $only_main_domain) {
+            return $host;
+        }
+
+        // IP dan localhost tidak perlu diproses sebagai root domain.
+        if (
+            filter_var($host, FILTER_VALIDATE_IP) !== false
+            || $host === 'localhost'
+        ) {
+            return $host;
+        }
+
+        $parts = explode('.', $host);
+
+        return count($parts) >= 2
+            ? implode('.', array_slice($parts, -2))
+            : $host;
     }
-
-    return $urlParsed['host'];
 }
