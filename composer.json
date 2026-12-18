@@ -21,7 +21,10 @@
     "autoload": {
         "psr-4": {
             "Esoftdream\\Syloer\\": "src/"
-        }
+        },
+        "files": [
+            "src/Helpers/url_helper.php"
+        ]
     },
     "config": {
         "optimize-autoloader": true,
